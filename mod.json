@@ -1,0 +1,50 @@
+{
+	"geode": "6.0.0-beta.2",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+    	"ios": "2.2091"
+	},
+	"id": "uproxide.animated_fire",
+	"name": "Animated Fire",
+	"version": "v1.2.3",
+	"developers": [
+		"Uproxide",
+		"hiimjustin00",
+		"Brift"
+	],
+	"description": "Makes the Epic, Legendary and Mythic fires animated!",
+	"resources": {
+		"spritesheets": {
+			"EpicSheet": [
+				"resources/EpicSheet/*.png"
+			],
+			"LegendarySheet": [
+				"resources/LegendarySheet/*.png"
+			],
+			"MythicSheet": [
+				"resources/MythicSheet/*.png"
+			]
+		},
+		"sprites": [
+			"resources/EpicSheet/*.gif",
+			"resources/LegendarySheet/*.gif",
+			"resources/MythicSheet/*.gif"
+		],
+		"files": [
+			"resources/example.png"
+		]
+	},
+	"dependencies": {
+		"geode.node-ids": ">=1.15.0"
+	},
+	"tags": [
+		"interface", "enhancement", "customization"
+	], 
+	"links": {
+		"community": "https://discord.gg/uproxide-s-little-land-1204580412299542608",
+		"homepage": "https://roxi.gay/",
+		"source": "https://github.com/uproxide/animated-fire"
+	}
+}
