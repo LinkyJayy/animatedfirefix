@@ -43,7 +43,7 @@ jobs:
           bindings-ref: main
           combine: true
           cli: nightly 
-          sdk: nightly
+          sdk: v6.0.0
           target: ${{ matrix.config.target }}
 
   package:
