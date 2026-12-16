@@ -25,6 +25,7 @@ class $modify(LevelInfoLayer) {
     }
 
     void repositionFireSprite() {
+        if (!m_difficultySprite) return;
         if (auto fireSprite = getChildByID("animated-fire-sprite"_spr)) {
             fireSprite->setPositionY(fireSprite->getPositionY() + (m_difficultySprite->m_featureState == GJFeatureState::Epic ? 16.875 : 15.875));
         }

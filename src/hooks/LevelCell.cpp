@@ -7,13 +7,16 @@ class $modify(MyLevelCell, LevelCell) {
     void loadFromLevel(GJGameLevel* level) {
         LevelCell::loadFromLevel(level);
 
+        if (!m_mainLayer) return;
+
         auto difficultyNode = m_mainLayer->getChildByID("difficulty-container");
         if (!difficultyNode) {
             difficultyNode = m_mainLayer->getChildByID("grd-demon-icon-layer");
             if (!difficultyNode) return;
         }
 
-        auto difficultySpr = static_cast<GJDifficultySprite*>(difficultyNode->getChildByID("difficulty-sprite"));
+        // Other mods can put a plain sprite here; never assume the type.
+        auto difficultySpr = typeinfo_cast<GJDifficultySprite*>(difficultyNode->getChildByID("difficulty-sprite"));
         if (!difficultySpr) return;
 
         if (auto fireSprite = difficultyNode->getChildByID("animated-fire-sprite"_spr)) {
@@ -22,13 +25,24 @@ class $modify(MyLevelCell, LevelCell) {
 
         if (!Loader::get()->isModLoaded("cdc.level_thumbnails")) return;
 
-        auto self = geode::WeakRef(this);
+        // Everything used in the deferred callback is held weakly: the cell (and its
+        // children) can be rebuilt or destroyed before the next frame, e.g. while a
+        // level list is being edited. The level is re-read from the cell for the same reason.
+        auto self = WeakRef<LevelCell>(this);
+        auto weakDifficultyNode = WeakRef<CCNode>(difficultyNode);
+        auto weakDifficultySpr = WeakRef<GJDifficultySprite>(difficultySpr);
 
-        queueInMainThread([self, difficultyNode, difficultySpr, level] {
+        queueInMainThread([self, weakDifficultyNode, weakDifficultySpr] {
             auto node = self.lock();
-
             if (!node) return;
             if (!node->getParent() || !typeinfo_cast<DailyLevelNode*>(node->getParent())) return;
+
+            auto difficultyNode = weakDifficultyNode.lock();
+            auto difficultySpr = weakDifficultySpr.lock();
+            if (!difficultyNode || !difficultySpr) return;
+
+            auto level = node->m_level;
+            if (!level) return;
 
             auto fireSprite = difficultyNode->getChildByID("animated-fire-sprite"_spr);
             if (!fireSprite) {
@@ -37,7 +51,9 @@ class $modify(MyLevelCell, LevelCell) {
             }
 
             auto fireSpriteParent = fireSprite->getParent();
-            fireSprite->retain();
+            if (!fireSpriteParent) return;
+
+            Ref<CCNode> fireRef = fireSprite;
             fireSprite->removeFromParentAndCleanup(false);
 
             auto clippingNode = CCClippingNode::create(CCLayerColor::create({0, 0, 0, 255}, fireSprite->getContentWidth(), fireSprite->getContentHeight()));
@@ -45,7 +61,7 @@ class $modify(MyLevelCell, LevelCell) {
             clippingNode->setPosition(fireSprite->getPosition());
             clippingNode->setScale(fireSprite->getScale());
 
-            if (auto bgNode = static_cast<CCScale9Sprite*>(node->getParent()->getChildByID("background"))) {
+            if (auto bgNode = node->getParent()->getChildByID("background")) {
                 clippingNode->setStencil(CCLayerColor::create(
                     {0, 0, 0, 255},
                     fireSprite->getContentWidth(),
@@ -62,7 +78,6 @@ class $modify(MyLevelCell, LevelCell) {
             clippingNode->setID("clipping-node"_spr);
             clippingNode->addChild(fireSprite);
             fireSpriteParent->addChild(clippingNode, -1);
-            fireSprite->release();
         });
     }
 };

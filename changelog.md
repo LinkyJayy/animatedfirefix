@@ -1,3 +1,8 @@
+# 1.2.4
+ * Fix a crash (mainly on Android64) when adding a level to a list: the fire sprite was kept as a dangling pointer after the game rebuilt the difficulty icon
+ * Keep the vanilla fire instead of crashing if an animation frame is missing
+ * Safer Level Thumbnails clipping (no raw pointers kept across frames)
+
 # 1.2.3
  * Support for macOS and iOS on 2.2091
 

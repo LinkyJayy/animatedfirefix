@@ -1,35 +1,59 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/GJDifficultySprite.hpp>
+#include <array>
+#include <chrono>
 #include <random>
 
 using namespace geode::prelude;
 
+namespace {
+    constexpr auto FIRE_ID = "animated-fire-sprite"_spr;
+    constexpr int FRAME_COUNT = 8;
+
+    float fireOffsetFor(GJFeatureState state) {
+        return state == GJFeatureState::Epic ? 16.875f : 15.875f;
+    }
+
+    int randomStartFrame() {
+        // Seeded once. std::random_device is avoided on purpose: on Android it opens
+        // /dev/urandom every time it is constructed and throws if that fails.
+        static std::mt19937 gen(static_cast<unsigned>(
+            std::chrono::steady_clock::now().time_since_epoch().count()
+        ));
+        std::uniform_int_distribution<> dis(1, FRAME_COUNT);
+        return dis(gen);
+    }
+}
+
 class $modify(GJDifficultySprite) {
+    // NOTE: the fire sprite is deliberately NOT cached in m_fields. Holding a raw,
+    // unretained pointer to it (as v1.2.2 did) leaves a dangling pointer as soon as
+    // the game rebuilds this sprite's children, e.g. when a level list refreshes after
+    // a level is added to it. Using it afterwards crashed the game (seen on Android64).
+    // Looking the sprite up by ID each time is always safe.
+
     void updateDifficultyFrame(int difficulty, GJDifficultyName name) {
         GJDifficultySprite::updateDifficultyFrame(difficulty, name);
 
-        if (auto fireSpr = this->getChildByID("animated-fire-sprite"_spr)) {
-            fireSpr->setPositionY(getContentHeight() / 2 + (m_featureState == GJFeatureState::Epic ? 16.875 : 15.875));
+        if (auto fireSpr = this->getChildByID(FIRE_ID)) {
+            fireSpr->setPositionY(this->getContentHeight() / 2 + fireOffsetFor(m_featureState));
         }
     }
 
     void updateFeatureState(GJFeatureState state) {
-        if (m_featureState == state) {
+        if (m_featureState == state && this->getChildByID(FIRE_ID)) {
             GJDifficultySprite::updateFeatureState(state);
             return;
         }
 
-        if (auto fireSpr = this->getChildByID("animated-fire-sprite"_spr)) {
-            fireSpr->removeFromParent();
-            fireSpr = nullptr;
+        if (auto oldFire = this->getChildByID(FIRE_ID)) {
+            oldFire->removeFromParent();
         }
 
         GJDifficultySprite::updateFeatureState(state);
 
-        if (state == GJFeatureState::None || state == GJFeatureState::Featured) return;
-
-        auto epicFrame = "";
-        auto firePrefix = "";
+        char const* epicFrame = nullptr;
+        char const* firePrefix = nullptr;
         switch (state) {
             case GJFeatureState::Epic:
                 epicFrame = "GJ_epicCoin_001.png";
@@ -47,32 +71,35 @@ class $modify(GJDifficultySprite) {
                 return;
         }
 
+        // Collect every frame first. If any is missing (sheet not loaded, cache purged
+        // on low memory, ...) keep the vanilla fire rather than passing a null frame to
+        // CCArray / CCSprite, which crashes.
+        auto spriteFrameCache = CCSpriteFrameCache::get();
+        auto startFrame = randomStartFrame();
+        auto spriteFrames = CCArray::create();
+        for (int n = 0; n < FRAME_COUNT; n++) {
+            auto index = (startFrame - 1 + n) % FRAME_COUNT + 1;
+            auto frameName = fmt::format("{}Frame_{:02}.png"_spr, firePrefix, index);
+            auto frame = spriteFrameCache->spriteFrameByName(frameName.c_str());
+            if (!frame) {
+                log::warn("Missing fire frame {}, keeping the vanilla fire", frameName);
+                return;
+            }
+            spriteFrames->addObject(frame);
+        }
+
+        auto fireSpr = CCSprite::createWithSpriteFrame(static_cast<CCSpriteFrame*>(spriteFrames->objectAtIndex(0)));
+        if (!fireSpr) return;
+
         auto epicFire = getChildBySpriteFrameName(this, epicFrame);
         if (epicFire) epicFire->setVisible(false);
 
-        std::random_device rd;
-        std::mt19937 gen(rd());
-        std::uniform_int_distribution<> dis(1, 8);
-        auto startFrame = dis(gen);
-        auto spriteFrameCache = CCSpriteFrameCache::get();
-        auto spriteFrames = CCArray::create();
-        
-        auto i = startFrame;
-        while (true) {
-            spriteFrames->addObject(spriteFrameCache->spriteFrameByName(fmt::format("{}Frame_{:02}.png"_spr, firePrefix, i).c_str()));
-            i = i == 8 ? 1 : i + 1;
-            if (i == startFrame) break;
-        }
-
-        //log::info("Creating fire sprite with frame: {}", spriteFrameCache->spriteFrameByName(fmt::format("{}Fire.gif"_spr, firePrefix).c_str()));
-        //fields->m_fireSpr = CCSprite::create(fmt::format("{}Fire.gif"_spr, firePrefix).c_str()); naomi, once you figure out how to make the gifs HD and SD uncomment this thx :3
-        auto fireSpr = CCSprite::createWithSpriteFrame(static_cast<CCSpriteFrame*>(spriteFrames->objectAtIndex(0)));
-        fireSpr->setPosition(getContentSize() / 2 + CCPoint { 0.f, state == GJFeatureState::Epic ? 16.875f : 15.875f });
+        fireSpr->setPosition(this->getContentSize() / 2 + CCPoint { 0.f, fireOffsetFor(state) });
         fireSpr->setScale(epicFire ? epicFire->getScale() : 1.f);
-        fireSpr->setID("animated-fire-sprite"_spr);
-        fireSpr->runAction(CCRepeatForever::create(CCAnimate::create(CCAnimation::createWithSpriteFrames(spriteFrames, 1/12.f))));
-        addChild(fireSpr, -1);
-
-         
+        fireSpr->setID(FIRE_ID);
+        fireSpr->runAction(CCRepeatForever::create(
+            CCAnimate::create(CCAnimation::createWithSpriteFrames(spriteFrames, 1 / 12.f))
+        ));
+        this->addChild(fireSpr, -1);
     }
 };
